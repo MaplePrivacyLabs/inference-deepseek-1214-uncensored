@@ -49,14 +49,21 @@ def mutate(raw: str, fn) -> str:
 class ReleaseInputsTests(unittest.TestCase):
     def test_staged_config_passes_placeholder_and_materialized_strict_modes(self):
         raw = (ROOT / "tinfoil-config.json").read_text(encoding="utf-8")
-        doc = check_config.check(raw, allow_placeholders=True)
+        # Committed tinfoil-config.json pins the real titanium-5 MPK and GHCR digest.
+        doc = check_config.check(raw, allow_placeholders=False, require_pinned_image=True)
         canon = check_config.canonicalize(doc)
         self.assertTrue(canon.startswith(b'{"containers":['))
         self.assertNotIn(b"\n", canon)
 
-        # Placeholders rejected in strict mode.
+        # Placeholder MPK/image accepted only when allow_placeholders=True.
+        ph_doc = check_config.load_json_config(raw)
+        ph_doc["models"][0]["mpk"] = check_config.TARGET_MPK_PLACEHOLDER
+        ph_doc["containers"][0]["command"][0] = f"/tinfoil/mpk/mpk-{check_config.TARGET_HASH_PLACEHOLDER}"
+        ph_doc["containers"][0]["image"] = check_config.PLACEHOLDER_IMAGE
+        ph_raw = json.dumps(ph_doc, indent=2) + "\n"
+        check_config.check(ph_raw, allow_placeholders=True)
         with self.assertRaises(ValueError):
-            check_config.check(raw, allow_placeholders=False)
+            check_config.check(ph_raw, allow_placeholders=False)
 
         # Materialized config passes strict + pinned + provenance modes.
         check_config.check(materialize(raw), require_pinned_image=True)

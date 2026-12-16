@@ -45,7 +45,7 @@ jobs:
           /tmp/test-venv/bin/pip install --quiet msgspec
           PYTHONDONTWRITEBYTECODE=1 /tmp/test-venv/bin/python -m unittest discover -s tests -v
           rm -rf /tmp/test-venv
-          python3 check_config.py --allow-placeholders --config tinfoil-config.json
+          python3 check_config.py --require-pinned-image --config tinfoil-config.json
 
       - name: Reclaim runner disk for the vLLM image
         run: |
