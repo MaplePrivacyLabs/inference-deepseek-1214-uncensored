@@ -1,0 +1,31 @@
+From: Maple Privacy Labs <engineering@maple.ai>
+Subject: [PATCH 0106] deepseek_v41: guard BF16 wq_b missing weight_scale in FlashMLA mega attention
+
+When a DeepSeek-V4.1 checkpoint promotes attention projections (wq_a, wkv,
+wq_b, wo_b) to BF16 via quantization_config.ignored_layers (e.g.,
+benthecarman/DeepSeek-V4.1-Flash-1214-uncensored), self.wq_b uses
+UnquantizedLinearMethod and does not define a weight_scale parameter.
+
+DeepseekV4MegaAttnAttention.__init__ unconditionally called
+permute_on_load(self.wq_b.weight_scale, q_perm, dim=0), raising
+AttributeError at model load time on SM100/SM103 DEP4 configurations.
+
+Guard the wq_b.weight_scale permutation behind getattr(..., None) so BF16
+wq_b layers permute self.wq_b.weight cleanly while MXFP8 wq_b layers continue
+to permute both weight and weight_scale identically.
+
+diff --git a/vllm/models/deepseek_v41/nvidia/flash_mla_mega_attn.py b/vllm/models/deepseek_v41/nvidia/flash_mla_mega_attn.py
+index 68d801727..80c5c7f41 100644
+--- a/vllm/models/deepseek_v41/nvidia/flash_mla_mega_attn.py
++++ b/vllm/models/deepseek_v41/nvidia/flash_mla_mega_attn.py
+@@ -226,7 +226,9 @@ class DeepseekV4MegaAttnAttention(DeepseekV4FlashMLAAttention):
+         self.n_wv_group = self.padded_heads // WV_GROUP_SIZE
+         q_perm = q_fused_permutation(self.n_local_heads, self.head_dim)
+         permute_on_load(self.wq_b.weight, q_perm, dim=0)
+-        permute_on_load(self.wq_b.weight_scale, q_perm, dim=0)
++        wq_b_scale = getattr(self.wq_b, "weight_scale", None)
++        if wq_b_scale is not None:
++            permute_on_load(wq_b_scale, q_perm, dim=0)
+         o_perm = o_fused_permutation(WV_GROUP_SIZE, self.head_dim)
+         permute_on_load(self.wo_a.weight, o_perm, dim=1)
+         o_chunk_perm = o_fused_chunk_permutation(WV_GROUP_SIZE, self.head_dim)

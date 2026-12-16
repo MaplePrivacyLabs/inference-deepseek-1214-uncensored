@@ -1,0 +1,12 @@
+.git
+.github
+.gitignore
+*.md
+tests
+tinfoil-config.json
+check_config.py
+scripts/pin_release.py
+scripts/stage0_qualify.py
+**/__pycache__
+*.pyc
+*.canonical.json
