@@ -7,14 +7,14 @@
     {
       "name": "deepseek-v4-1-flash-1214-uncensored",
       "repo": "benthecarman/DeepSeek-V4.1-Flash-1214-uncensored@3f350fa866b86e1d97dec027dd6573c1be341bee",
-      "mpk": "REPLACE_AFTER_MODELWRAP_DEEPSEEK_V41_FLASH_1214_UNCENSORED_HASH_BYTES_UUID",
+      "mpk": "7c2baf4e5f2734add53aba78d15ad16c8e77fff02de9c73256e00f53adc77f17_514334855168_e39dc411-4d3f-5849-9de6-31e6680b0f4d",
       "schema": 2
     }
   ],
   "containers": [
     {
       "name": "deepseek-v4-1-flash-1214-uncensored",
-      "image": "ghcr.io/mapleprivacylabs/inference-deepseek-1214-uncensored@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "image": "ghcr.io/mapleprivacylabs/inference-deepseek-1214-uncensored@sha256:dfebd23a257e51757d2c1333fb97878f5f390d5880c45a560b7e74062950ac46",
       "runtime": "nvidia",
       "read_only": true,
       "gpus": "all",
@@ -148,7 +148,7 @@
         }
       ],
       "command": [
-        "/tinfoil/mpk/mpk-REPLACE_AFTER_MODELWRAP_DEEPSEEK_V41_FLASH_1214_UNCENSORED_HASH",
+        "/tinfoil/mpk/mpk-7c2baf4e5f2734add53aba78d15ad16c8e77fff02de9c73256e00f53adc77f17",
         "--served-model-name",
         "deepseek-v4-1-flash-1214-uncensored",
         "--tokenizer-mode",
