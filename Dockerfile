@@ -21,9 +21,9 @@
 #     seccomp SINGLE_USE_SECCOMP_REFUSE_UNLISTED=1, MDWE, non-root engine 65534:65534).
 #   * Liveness watchdog + SIDECAR_START_LIMIT_MINUTES + SIDECAR_END_PAUSE_SECONDS.
 # - Base image: vllm/vllm-openai:v0.35.0 (linux/amd64, VLLM_BUILD_COMMIT=4cc0dd4cb95e7cbe783e2532778520cfda95b914).
-# - 19 verified zero-fuzz patches (see patches/MANIFEST.md & patches/SHA256SUMS):
+# - 20 verified zero-fuzz patches (see patches/MANIFEST.md & patches/SHA256SUMS):
 #   * 11 Tinfoil v0.35.0 vllm/ patches: 0008, 0011, 0012, 0013, 0014, 0015, 0017, 0021, 0022, 0048, 0054
-#   * 5 upstream vLLM cherry-picks: 0101 (#69945), 0102 (#73524), 0103 (#73288), 0104 (#73873), 0105 (#73387)
+#   * 6 upstream vLLM cherry-picks: 0101 (#69945), 0102 (#73524), 0103 (#73288), 0104 (#73873), 0105 (#73387), 0107 (#60233 / CVE-2026-154355 ReDoS)
 #   * 1 Maple BF16 compatibility patch: 0106 (guard BF16 wq_b missing weight_scale in FlashMLA mega attention)
 #   * 2 Tinfoil FlashInfer 0.7.6.post1 patches: flashinfer/0007, flashinfer/0016
 #   (Autotune cache intentionally omitted: DEP4 runs TP=1 with --no-enable-flashinfer-autotune.)
@@ -54,7 +54,7 @@ ENV PYTHONNOUSERSITE=1 \
     FLASHINFER_NO_DOWNLOAD=1 \
     VLLM_NO_USAGE_STATS=1
 
-COPY scripts/apply_tinfoil_patches.py /tmp/apply_tinfoil_patches.py
+COPY scripts/apply_tinfoil_patches.py scripts/verify_sanitize_message.py /tmp/
 COPY patches/0008-fail-one-request-on-unusable-multimodal-input.patch \
      patches/0011-clear-every-newly-allocated-cache-block.patch \
      patches/0012-encode-each-requests-media-in-a-batch-of-its-own.patch \
@@ -72,6 +72,7 @@ COPY patches/0008-fail-one-request-on-unusable-multimodal-input.patch \
      patches/0104-upstream-73873-deepseek-v41-guard-orphan-dsml.patch \
      patches/0105-upstream-73387-bound-deepseek-v41-tool-schema-expansion.patch \
      patches/0106-guard-bf16-wq-b-weight-scale-in-flash-mla-mega-attn.patch \
+     patches/0107-upstream-60233-fix-sanitize-message-redos.patch \
      /tmp/patches/
 COPY patches/flashinfer/0007-flashinfer-globaltimer-include.patch \
      patches/flashinfer/0016-keep-the-profiling-graph-pool-in-use-during-a-tuning-pass.patch \
@@ -95,9 +96,11 @@ RUN python3 -B /tmp/apply_tinfoil_patches.py --recompile \
       /tmp/patches/0104-upstream-73873-deepseek-v41-guard-orphan-dsml.patch \
       /tmp/patches/0105-upstream-73387-bound-deepseek-v41-tool-schema-expansion.patch \
       /tmp/patches/0106-guard-bf16-wq-b-weight-scale-in-flash-mla-mega-attn.patch \
+      /tmp/patches/0107-upstream-60233-fix-sanitize-message-redos.patch \
       /tmp/patches/flashinfer/0007-flashinfer-globaltimer-include.patch \
       /tmp/patches/flashinfer/0016-keep-the-profiling-graph-pool-in-use-during-a-tuning-pass.patch && \
-    rm -rf /tmp/apply_tinfoil_patches.py /tmp/patches
+    python3 -B /tmp/verify_sanitize_message.py && \
+    rm -rf /tmp/apply_tinfoil_patches.py /tmp/verify_sanitize_message.py /tmp/patches
 
 COPY launch.py /opt/tinfoil/launch.py
 COPY single_use/ /opt/tinfoil/single_use/
