@@ -1,4 +1,4 @@
-"""Tests for the stdlib-only unified-diff patch applier and 19-patch DS4.1-uncensored bundle."""
+"""Tests for the stdlib-only unified-diff patch applier and 20-patch DS4.1-uncensored bundle."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ ACTIVE_VLLM_PATCHES = (
     "0104-upstream-73873-deepseek-v41-guard-orphan-dsml.patch",
     "0105-upstream-73387-bound-deepseek-v41-tool-schema-expansion.patch",
     "0106-guard-bf16-wq-b-weight-scale-in-flash-mla-mega-attn.patch",
+    "0107-upstream-60233-fix-sanitize-message-redos.patch",
 )
 
 ACTIVE_FLASHINFER_PATCHES = (
@@ -42,7 +43,7 @@ ACTIVE_FLASHINFER_PATCHES = (
 
 
 class TinfoilPatchBundleTests(unittest.TestCase):
-    def test_vendored_sha256sums_match_all_20_files(self):
+    def test_vendored_sha256sums_match_all_21_files(self):
         sums_path = PATCHES_DIR / "SHA256SUMS"
         self.assertTrue(sums_path.is_file())
         entries = 0
@@ -56,9 +57,9 @@ class TinfoilPatchBundleTests(unittest.TestCase):
             actual_hash = hashlib.sha256(target.read_bytes()).hexdigest()
             self.assertEqual(actual_hash, expected_hash, f"Checksum mismatch for {rel}")
             entries += 1
-        self.assertEqual(entries, 20)
+        self.assertEqual(entries, 21)
 
-    def test_all_19_vendored_patches_parse_cleanly(self):
+    def test_all_20_vendored_patches_parse_cleanly(self):
         for rel in ACTIVE_VLLM_PATCHES:
             with self.subTest(patch=rel):
                 parsed = apply_tinfoil_patches.parse_unified_diff(
@@ -77,7 +78,7 @@ class TinfoilPatchBundleTests(unittest.TestCase):
                 for diff in parsed:
                     self.assertTrue(diff.rel_path.startswith("flashinfer/"), diff.rel_path)
 
-    def test_all_17_vllm_patches_apply_zero_fuzz_to_stock_v035_if_present(self):
+    def test_all_18_vllm_patches_apply_zero_fuzz_to_stock_v035_if_present(self):
         vllm_git = Path(
             "/Users/anthony/.gemini/antigravity-cli/brain/"
             "e5b8a92f-1117-40ff-ad2f-2068db3f9bb5/scratch/vllm-researcher/vllm-v035-test"
