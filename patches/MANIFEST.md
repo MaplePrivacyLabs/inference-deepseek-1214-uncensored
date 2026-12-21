@@ -2,19 +2,19 @@
 
 - **Base image / commit:** `vllm/vllm-openai:v0.35.0` (`4cc0dd4cb95e7cbe783e2532778520cfda95b914`), FlashInfer `0.7.6.post1`
 - **Target repo:** `MaplePrivacyLabs/inference-deepseek-1214-uncensored` targeting `benthecarman/DeepSeek-V4.1-Flash-1214-uncensored@3f350fa866b86e1d97dec027dd6573c1be341bee`
-- **Verification status:** ALL 18 `vllm/` patches (11 Tinfoil + 6 upstream cherry-picks + Maple `0106`) + 2 `flashinfer/` patches verified against clean `v0.35.0` (`4cc0dd4cb9`) with:
-  - Maple's `scripts/apply_tinfoil_patches.py --package-root vllm=...`: **18/18 exact pass, 0 fuzz**, Python 3.14 `ast.parse` clean on all touched files
+- **Verification status:** ALL 22 `vllm/` patches (13 Tinfoil + 8 upstream cherry-picks + Maple `0106`) + 2 `flashinfer/` patches verified against clean `v0.35.0` (`4cc0dd4cb9`) with:
+  - Maple's `scripts/apply_tinfoil_patches.py --package-root vllm=...`: **22/22 exact pass, 0 fuzz**, Python 3.14 `ast.parse` clean on all touched files
   - `flashinfer/0007` & `flashinfer/0016`: strictly parsed by `apply_tinfoil_patches.parse_unified_diff` under `ALLOWED_ROOTS = ("vllm", "flashinfer")`
   - Patch `0106` unit test (`tests/test_0106_bf16_mega_attn.py`): **PASSED** (BF16 `wq_b` without `weight_scale` + MXFP8 `wq_b` with `weight_scale`)
   - Patch `0107` unit + build-time verifier (`tests/test_0107_sanitize_message_redos.py`, `scripts/verify_sanitize_message.py`): **PASSED** (`CVE-2026-154355` / `vllm#60233` ReDoS regex removed, `< 50 ms` on 20 KB synthetic `.` payloads)
 
 ---
 
-## 1. Main Production Bundle (20 patches total: 18 `vllm/` + 2 `flashinfer/`)
+## 1. Main Production Bundle (24 patches total: 22 `vllm/` + 2 `flashinfer/`)
 
 Apply in strict lexicographical order. All `vllm/` patches live at the bundle root; FlashInfer patches live in `flashinfer/` (both apply via Maple's `scripts/apply_tinfoil_patches.py` with `--recompile`!).
 
-### A. Tinfoil `v0.35.0` patches for `vllm/` (11 patches, Apache-2.0 — include `LICENSE`)
+### A. Tinfoil `v0.35.0` patches for `vllm/` (13 patches, Apache-2.0 — include `LICENSE`)
 
 | # | Patch | Purpose | Files | Notes / Rebase adjustments |
 |---|---|---|---|---|
@@ -29,30 +29,34 @@ Apply in strict lexicographical order. All `vllm/` patches live at the bundle ro
 | 9 | `0022-replay-recorded-attention-metadata-builds-on-deepseek-v41-decode.patch` | Replay recorded attention metadata builds on DeepSeek-V4.1 decode (cuts CPU overhead per decode step) | `vllm/config/compilation.py`, `vllm/models/deepseek_v41/nvidia/model.py`, **NEW** `vllm/models/deepseek_v41/nvidia/recorded_attn_metadata.py` | Creates 1 new file (`--- /dev/null`); verified cleanly with `apply_tinfoil_patches.py` |
 | 10 | `0048-name-the-kernel-in-the-sparse-mla-decode-launch.patch` | Explicitly name FlashInfer sparse-MLA decode kernel launch | `vllm/v1/attention/backends/mla/flashinfer_mla_sparse.py` | Unchanged from Tinfoil |
 | 11 | `0054-write-the-mla-prefill-output-in-place.patch` | Write MLA prefill output in-place (cuts activation memory & extra copy) | `vllm/model_executor/layers/attention/mla_attention.py` | Unchanged from Tinfoil |
+| 12 | `0063-keep-the-type-of-a-tool-argument-its-schema-admits.patch` | Keep decoded tool-argument JSON types admitted by `const`, local `$ref`, or untyped schemas instead of coercing to string (`tinfoilsh/inference#145`) | `vllm/parser/engine/parser_engine.py`, `vllm/tool_parsers/utils.py` | Unchanged from Tinfoil `v0.1.21` |
+| 13 | `0067-follow-a-reference-to-the-schema-of-a-nested-tool-argument.patch` | Follow local `$ref` and single-branch `anyOf`/`oneOf`/`allOf` wrappers for nested object/array tool arguments (`tinfoilsh/inference#150`) | `vllm/parser/engine/parser_engine.py` | Unchanged from Tinfoil `v0.1.21` |
 
-### B. Upstream `vllm-project/vllm` cherry-picks for `vllm/` (6 patches, `vllm/`-only)
+### B. Upstream `vllm-project/vllm` cherry-picks for `vllm/` (8 patches, `vllm/`-only)
 
 | # | Patch | Upstream PR / Commit | Purpose | Files |
 |---|---|---|---|---|
-| 12 | `0101-upstream-69945-fix-cuda-fallback-under-cc.patch` | `#69945` (`52c7dea8ab`, merged on `main`) | Pass `memory_format` as keyword-only arg in `conf_compute_utils._cuda()` fallback (prevents `TypeError` under NVIDIA CC!) | `vllm/v1/conf_compute_utils.py` |
-| 13 | `0102-upstream-73524-deepseek-dont-stream-unwrapped-wrapper-key.patch` | `#73524` | Hold back streamed tool arguments when only key is an unwrapped `arguments`/`input` wrapper, preventing malformed incremental JSON | `vllm/parser/deepseek_{v32,v4}.py` |
-| 14 | `0103-upstream-73288-deepseek-singular-dsml-opener.patch` | `#73288` | Support drifted singular DSML openers (`<｜DSML｜ call>`, `<｜DSML｜ tool_call>`, `<｜DSML｜tool_call>`) via `INVOKE_PREFIX` while keeping standalone prose mentions as content | `vllm/parser/deepseek_{v32,v4,v41}.py` |
-| 15 | `0104-upstream-73873-deepseek-v41-guard-orphan-dsml.patch` | `#73873` | Guard genuine orphan DSML closers/params (using `｜DSML｜` token ID + bulk binary-search char-offset isolation) with `RetryableRequestError`; absorb closers in reasoning; preserve quoted prose | 9 `vllm/parser/` & `vllm/tool_parsers/` files |
-| 16 | `0105-upstream-73387-bound-deepseek-v41-tool-schema-expansion.patch` | `#73387` | Enforce 4 MiB cap (`_MAX_REFERENCED_TOOL_SCHEMA_BYTES`) on repeated `tool_reference` schema expansion (returns `VLLMValidationError` / HTTP 400 instead of OOM/CPU DoS) | `vllm/entrypoints/openai/chat_completion/{batch_serving,protocol}.py`, `vllm/tokenizers/deepseek_v41{,_encoding}.py` |
-| 17 | `0107-upstream-60233-fix-sanitize-message-redos.patch` | `#60233` (`8dff5b38a5`, adapted to `#52120` `v0.35.0` base) | Fix `CVE-2026-154355` (`GHSA-f2g9-pmwr-xwc7`) CWE-1333 ReDoS in `sanitize_message()` by replacing quadratic `(?>/[\w\-]+)+/[\w\-]+\.\w+` with linear `(?:/[\w\-]+)+(\.\w+)?` + lambda check | `vllm/entrypoints/serve/exception_handling/utils.py` |
+| 14 | `0101-upstream-69945-fix-cuda-fallback-under-cc.patch` | `#69945` (`52c7dea8ab`, merged on `main`) | Pass `memory_format` as keyword-only arg in `conf_compute_utils._cuda()` fallback (prevents `TypeError` under NVIDIA CC!) | `vllm/v1/conf_compute_utils.py` |
+| 15 | `0102-upstream-73524-deepseek-dont-stream-unwrapped-wrapper-key.patch` | `#73524` | Hold back streamed tool arguments when only key is an unwrapped `arguments`/`input` wrapper, preventing malformed incremental JSON | `vllm/parser/deepseek_{v32,v4}.py` |
+| 16 | `0103-upstream-73288-deepseek-singular-dsml-opener.patch` | `#73288` | Support drifted singular DSML openers (`<｜DSML｜ call>`, `<｜DSML｜ tool_call>`, `<｜DSML｜tool_call>`) via `INVOKE_PREFIX` while keeping standalone prose mentions as content | `vllm/parser/deepseek_{v32,v4,v41}.py` |
+| 17 | `0104-upstream-73873-deepseek-v41-guard-orphan-dsml.patch` | `#73873` | Guard genuine orphan DSML closers/params (using `｜DSML｜` token ID + bulk binary-search char-offset isolation) with `RetryableRequestError`; absorb closers in reasoning; preserve quoted prose | 9 `vllm/parser/` & `vllm/tool_parsers/` files |
+| 18 | `0105-upstream-73387-bound-deepseek-v41-tool-schema-expansion.patch` | `#73387` | Enforce 4 MiB cap (`_MAX_REFERENCED_TOOL_SCHEMA_BYTES`) on repeated `tool_reference` schema expansion (returns `VLLMValidationError` / HTTP 400 instead of OOM/CPU DoS) | `vllm/entrypoints/openai/chat_completion/{batch_serving,protocol}.py`, `vllm/tokenizers/deepseek_v41{,_encoding}.py` |
+| 19 | `0107-upstream-60233-fix-sanitize-message-redos.patch` | `#60233` (`8dff5b38a5`, adapted to `#52120` `v0.35.0` base) | Fix `CVE-2026-154355` (`GHSA-f2g9-pmwr-xwc7`) CWE-1333 ReDoS in `sanitize_message()` by replacing quadratic `(?>/[\w\-]+)+/[\w\-]+\.\w+` with linear `(?:/[\w\-]+)+(\.\w+)?` + lambda check | `vllm/entrypoints/serve/exception_handling/utils.py` |
+| 20 | `0108-upstream-69078-validate-image-file-sizes-before-loading.patch` | `#69078` | Validate encoded image file / base64 payload size (256 MiB cap) before decoding or reading into memory | `vllm/connections.py`, `vllm/multimodal/media/{audio,base,image}.py`, `vllm/utils/math_utils.py` |
+| 21 | `0109-upstream-69846-harden-decoded-image-size-checks.patch` | `#69846` | Pre-validate WebP canvas & TIFF tile decode dimensions before Pillow allocates pixels; remove AVIF/BLP/ICO from `ALLOWED_IMAGE_FORMATS` | `vllm/multimodal/image.py`, `vllm/multimodal/media/image.py` |
 
 ### B2. Maple BF16 Attention Compatibility Patch (`vllm/`, 1 patch)
 
 | # | Patch | Purpose | Files |
 |---|---|---|---|
-| 18 | `0106-guard-bf16-wq-b-weight-scale-in-flash-mla-mega-attn.patch` | Guard `self.wq_b.weight_scale` behind `getattr(..., None)` in `DeepseekV4MegaAttnAttention.__init__` so BF16 `wq_b` (`UnquantizedLinearMethod`, promoted by `quantization_config.ignored_layers` in `benthecarman/DeepSeek-V4.1-Flash-1214-uncensored`) permutes `self.wq_b.weight` cleanly without crashing with `AttributeError` | `vllm/models/deepseek_v41/nvidia/flash_mla_mega_attn.py` |
+| 22 | `0106-guard-bf16-wq-b-weight-scale-in-flash-mla-mega-attn.patch` | Guard `self.wq_b.weight_scale` behind `getattr(..., None)` in `DeepseekV4MegaAttnAttention.__init__` so BF16 `wq_b` (`UnquantizedLinearMethod`, promoted by `quantization_config.ignored_layers` in `benthecarman/DeepSeek-V4.1-Flash-1214-uncensored`) permutes `self.wq_b.weight` cleanly without crashing with `AttributeError` | `vllm/models/deepseek_v41/nvidia/flash_mla_mega_attn.py` |
 
 ### C. Tinfoil FlashInfer `0.7.6.post1` patches (`flashinfer/`, 2 patches)
 
 | # | Patch | Purpose | Files |
 |---|---|---|---|
-| 19 | `flashinfer/0007-flashinfer-globaltimer-include.patch` | Include `<c10/cuda/CUDAStream.h>` in FlashInfer globaltimer kernel so autotuner compiles in vLLM image | `flashinfer/utils.py` |
-| 20 | `flashinfer/0016-keep-the-profiling-graph-pool-in-use-during-a-tuning-pass.patch` | Hold `torch.cuda.MemPool` for duration of tuning pass so PyTorch doesn't reject profiling graph capture | `flashinfer/autotuner/_graph_timing.py` |
+| 23 | `flashinfer/0007-flashinfer-globaltimer-include.patch` | Include `<c10/cuda/CUDAStream.h>` in FlashInfer globaltimer kernel so autotuner compiles in vLLM image | `flashinfer/utils.py` |
+| 24 | `flashinfer/0016-keep-the-profiling-graph-pool-in-use-during-a-tuning-pass.patch` | Hold `torch.cuda.MemPool` for duration of tuning pass so PyTorch doesn't reject profiling graph capture | `flashinfer/autotuner/_graph_timing.py` |
 
 ---
 
@@ -94,4 +98,4 @@ To verify bundle integrity before copying:
 shasum -a 256 -c SHA256SUMS
 ```
 
-See [`SHA256SUMS`](./SHA256SUMS) for exact SHA-256 digests of all 21 files (18 `vllm/`, 2 `flashinfer/`, and `LICENSE`).
+See [`SHA256SUMS`](./SHA256SUMS) for exact SHA-256 digests of all 25 files (22 `vllm/`, 2 `flashinfer/`, and `LICENSE`).
