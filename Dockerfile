@@ -21,9 +21,9 @@
 #     seccomp SINGLE_USE_SECCOMP_REFUSE_UNLISTED=1, MDWE, non-root engine 65534:65534).
 #   * Liveness watchdog + SIDECAR_START_LIMIT_MINUTES + SIDECAR_END_PAUSE_SECONDS.
 # - Base image: vllm/vllm-openai:v0.35.0 (linux/amd64, VLLM_BUILD_COMMIT=4cc0dd4cb95e7cbe783e2532778520cfda95b914).
-# - 19 verified zero-fuzz patches (see patches/MANIFEST.md & patches/SHA256SUMS):
-#   * 11 Tinfoil v0.35.0 vllm/ patches: 0008, 0011, 0012, 0013, 0014, 0015, 0017, 0021, 0022, 0048, 0054
-#   * 5 upstream vLLM cherry-picks: 0101 (#69945), 0102 (#73524), 0103 (#73288), 0104 (#73873), 0105 (#73387)
+# - 24 verified zero-fuzz patches (see patches/MANIFEST.md & patches/SHA256SUMS):
+#   * 13 Tinfoil v0.35.0 vllm/ patches: 0008, 0011, 0012, 0013, 0014, 0015, 0017, 0021, 0022, 0048, 0054, 0063, 0067
+#   * 8 upstream vLLM cherry-picks: 0101 (#69945), 0102 (#73524), 0103 (#73288), 0104 (#73873), 0105 (#73387), 0107 (#60233 / CVE-2026-154355 ReDoS), 0108 (#69078 image size precheck), 0109 (#69846 decoded image bounds)
 #   * 1 Maple BF16 compatibility patch: 0106 (guard BF16 wq_b missing weight_scale in FlashMLA mega attention)
 #   * 2 Tinfoil FlashInfer 0.7.6.post1 patches: flashinfer/0007, flashinfer/0016
 #   (Autotune cache intentionally omitted: DEP4 runs TP=1 with --no-enable-flashinfer-autotune.)
@@ -54,7 +54,7 @@ ENV PYTHONNOUSERSITE=1 \
     FLASHINFER_NO_DOWNLOAD=1 \
     VLLM_NO_USAGE_STATS=1
 
-COPY scripts/apply_tinfoil_patches.py /tmp/apply_tinfoil_patches.py
+COPY scripts/apply_tinfoil_patches.py scripts/verify_sanitize_message.py /tmp/
 COPY patches/0008-fail-one-request-on-unusable-multimodal-input.patch \
      patches/0011-clear-every-newly-allocated-cache-block.patch \
      patches/0012-encode-each-requests-media-in-a-batch-of-its-own.patch \
@@ -66,12 +66,17 @@ COPY patches/0008-fail-one-request-on-unusable-multimodal-input.patch \
      patches/0022-replay-recorded-attention-metadata-builds-on-deepseek-v41-decode.patch \
      patches/0048-name-the-kernel-in-the-sparse-mla-decode-launch.patch \
      patches/0054-write-the-mla-prefill-output-in-place.patch \
+     patches/0063-keep-the-type-of-a-tool-argument-its-schema-admits.patch \
+     patches/0067-follow-a-reference-to-the-schema-of-a-nested-tool-argument.patch \
      patches/0101-upstream-69945-fix-cuda-fallback-under-cc.patch \
      patches/0102-upstream-73524-deepseek-dont-stream-unwrapped-wrapper-key.patch \
      patches/0103-upstream-73288-deepseek-singular-dsml-opener.patch \
      patches/0104-upstream-73873-deepseek-v41-guard-orphan-dsml.patch \
      patches/0105-upstream-73387-bound-deepseek-v41-tool-schema-expansion.patch \
      patches/0106-guard-bf16-wq-b-weight-scale-in-flash-mla-mega-attn.patch \
+     patches/0107-upstream-60233-fix-sanitize-message-redos.patch \
+     patches/0108-upstream-69078-validate-image-file-sizes-before-loading.patch \
+     patches/0109-upstream-69846-harden-decoded-image-size-checks.patch \
      /tmp/patches/
 COPY patches/flashinfer/0007-flashinfer-globaltimer-include.patch \
      patches/flashinfer/0016-keep-the-profiling-graph-pool-in-use-during-a-tuning-pass.patch \
@@ -89,15 +94,21 @@ RUN python3 -B /tmp/apply_tinfoil_patches.py --recompile \
       /tmp/patches/0022-replay-recorded-attention-metadata-builds-on-deepseek-v41-decode.patch \
       /tmp/patches/0048-name-the-kernel-in-the-sparse-mla-decode-launch.patch \
       /tmp/patches/0054-write-the-mla-prefill-output-in-place.patch \
+      /tmp/patches/0063-keep-the-type-of-a-tool-argument-its-schema-admits.patch \
+      /tmp/patches/0067-follow-a-reference-to-the-schema-of-a-nested-tool-argument.patch \
       /tmp/patches/0101-upstream-69945-fix-cuda-fallback-under-cc.patch \
       /tmp/patches/0102-upstream-73524-deepseek-dont-stream-unwrapped-wrapper-key.patch \
       /tmp/patches/0103-upstream-73288-deepseek-singular-dsml-opener.patch \
       /tmp/patches/0104-upstream-73873-deepseek-v41-guard-orphan-dsml.patch \
       /tmp/patches/0105-upstream-73387-bound-deepseek-v41-tool-schema-expansion.patch \
       /tmp/patches/0106-guard-bf16-wq-b-weight-scale-in-flash-mla-mega-attn.patch \
+      /tmp/patches/0107-upstream-60233-fix-sanitize-message-redos.patch \
+      /tmp/patches/0108-upstream-69078-validate-image-file-sizes-before-loading.patch \
+      /tmp/patches/0109-upstream-69846-harden-decoded-image-size-checks.patch \
       /tmp/patches/flashinfer/0007-flashinfer-globaltimer-include.patch \
       /tmp/patches/flashinfer/0016-keep-the-profiling-graph-pool-in-use-during-a-tuning-pass.patch && \
-    rm -rf /tmp/apply_tinfoil_patches.py /tmp/patches
+    python3 -B /tmp/verify_sanitize_message.py && \
+    rm -rf /tmp/apply_tinfoil_patches.py /tmp/verify_sanitize_message.py /tmp/patches
 
 COPY launch.py /opt/tinfoil/launch.py
 COPY single_use/ /opt/tinfoil/single_use/
